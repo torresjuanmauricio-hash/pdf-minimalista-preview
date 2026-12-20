@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>PDF Minimalista</title>
+<meta name="description" content="Lector de PDF minimalista, privado y sin conexión.">
+<meta name="theme-color" content="#145c32">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+:root{
+  --bg:#eef3ee; --surface:#ffffff; --surface2:#e3ede4; --text:#14231a; --muted:#5a6f60;
+  --accent:#1b7a43; --accent-strong:#145c32; --on-accent:#ffffff; --border:#cfddd1;
+  --shadow:0 6px 24px rgba(20,60,35,.16); --hit:rgba(255,205,60,.55); --hit-current:rgba(255,140,0,.65);
+}
+html[data-theme="dark"]{
+  --bg:#0c140e; --surface:#16211a; --surface2:#1e2d23; --text:#e7f3ea; --muted:#9db8a6;
+  --accent:#3fae6d; --accent-strong:#2c8a55; --on-accent:#ffffff; --border:#2b4032;
+  --shadow:0 6px 24px rgba(0,0,0,.5);
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{
+  margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  background:var(--bg); color:var(--text); display:flex; flex-direction:column;
+  height:100dvh; overflow:hidden;
+}
+button{font:inherit; cursor:pointer; border:0; background:none; color:inherit}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--accent); outline-offset:2px}
+header{
+  display:flex; align-items:center; gap:.5rem; padding:.5rem .75rem;
+  padding-top:calc(.5rem + env(safe-area-inset-top));
+  background:var(--surface); border-bottom:1px solid var(--border); z-index:5;
+}
+.logo{display:flex; align-items:center; gap:.55rem; font-weight:700; font-size:1.05rem; margin-right:auto; min-width:0}
+.logo img{width:34px;height:34px;border-radius:8px}
+.logo .ver{font-size:.72rem; font-weight:600; color:var(--muted); background:var(--surface2);
+  padding:.12rem .45rem; border-radius:999px}
+.icon-btn{
+  min-width:44px; height:44px; padding:0 .6rem; border-radius:12px; display:inline-flex;
+  align-items:center; justify-content:center; gap:.4rem; font-size:1.15rem; color:var(--text);
+}
+.icon-btn:hover{background:var(--surface2)}
+.icon-btn[disabled]{opacity:.35; pointer-events:none}
+.primary{
+  background:var(--accent); color:var(--on-accent); font-weight:700; border-radius:14px;
+  min-height:48px; padding:.6rem 1.2rem; display:inline-flex; align-items:center; gap:.5rem; font-size:1rem;
+}
+.primary:hover{background:var(--accent-strong)}
+select{
+  height:44px; border-radius:12px; border:1px solid var(--border); background:var(--surface);
+  color:var(--text); padding:0 .4rem; font:inherit; font-weight:600;
+}
+main{flex:1; display:flex; flex-direction:column; min-height:0}
+/* ---------- empty state ---------- */
+#empty{flex:1; overflow-y:auto; padding:1.25rem 1rem calc(1.5rem + env(safe-area-inset-bottom))}
+.empty-card{max-width:560px; margin:0 auto; text-align:center; padding-top:4vh}
+.empty-card img{width:96px;height:96px;border-radius:22px; box-shadow:var(--shadow)}
+.empty-card h1{font-size:1.7rem; margin:1rem 0 .4rem}
+.empty-card p{color:var(--muted); line-height:1.5; margin:.35rem 0 1.2rem}
+.empty-card .primary{font-size:1.08rem; padding:.8rem 1.6rem}
+#installBtn{display:none; margin:1rem auto 0; background:var(--surface); color:var(--accent-strong);
+  border:2px solid var(--accent); font-weight:700; border-radius:14px; min-height:48px; padding:.6rem 1.2rem}
+html[data-theme="dark"] #installBtn{color:var(--accent)}
+.recents{max-width:560px; margin:2rem auto 0; text-align:left}
+.recents h2{font-size:.95rem; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:0 0 .6rem}
+.recent{
+  display:flex; align-items:center; gap:.75rem; width:100%; text-align:left;
+  background:var(--surface); border:1px solid var(--border); border-radius:16px;
+  padding:.8rem .9rem; margin-bottom:.6rem;
+}
+.recent:hover{border-color:var(--accent)}
+.recent .doc-ico{font-size:1.5rem}
+.recent .meta{flex:1; min-width:0}
+.recent .name{font-weight:650; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.recent .sub{color:var(--muted); font-size:.85rem; margin-top:.15rem}
+.recent .del{min-width:44px;height:44px;border-radius:12px;font-size:1.05rem;color:var(--muted)}
+.recent .del:hover{background:var(--surface2); color:var(--text)}
+/* ---------- viewer ---------- */
+#viewer{flex:1; display:none; flex-direction:column; min-height:0}
+#viewer.open{display:flex}
+#docBar{
+  display:flex; align-items:center; gap:.4rem; padding:.3rem .6rem;
+  background:var(--surface); border-bottom:1px solid var(--border);
+}
+#docName{flex:1; min-width:0; font-weight:650; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:.95rem}
+#searchBar{
+  display:none; align-items:center; gap:.35rem; padding:.45rem .6rem;
+  background:var(--surface); border-bottom:1px solid var(--border);
+}
+#searchBar.open{display:flex}
+#searchInput{
+  flex:1; min-width:0; height:44px; border-radius:12px; border:1px solid var(--border);
+  background:var(--bg); color:var(--text); padding:0 .8rem; font:inherit;
+}
+#searchInfo{color:var(--muted); font-size:.88rem; min-width:3.2rem; text-align:center; white-space:nowrap}
+#scroller{flex:1; overflow:auto; min-height:0; touch-action:pan-x pan-y; overscroll-behavior:contain}
+#pageWrap{margin:12px auto; position:relative; width:max-content; max-width:none;
+  box-shadow:var(--shadow); background:#fff; border-radius:4px}
+#pageCanvas{display:block; border-radius:4px}
+html[data-theme="dark"] #pageCanvas{filter:invert(.92) hue-rotate(180deg)}
+.textLayer{
+  position:absolute; inset:0; overflow:clip; opacity:1; line-height:1;
+  letter-spacing:normal; word-spacing:normal; text-align:initial;
+  -webkit-text-size-adjust:none; text-size-adjust:none; transform-origin:0 0; z-index:2;
+  --min-font-size:1;
+  --text-scale-factor:calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv:calc(1 / var(--min-font-size));
+}
+.textLayer :is(span,br){
+  color:transparent; position:absolute; white-space:pre; cursor:text; transform-origin:0% 0%;
+  -webkit-user-select:text; user-select:text;
+  font-size:calc(var(--text-scale-factor) * var(--font-height,1));
+  --scale-x:1; --rotate:0deg;
+  transform:rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.textLayer ::selection{background:rgba(27,122,67,.35); color:transparent}
+.textLayer span.hit{background:var(--hit); border-radius:2px}
+.textLayer span.hit-current{background:var(--hit-current); border-radius:2px}
+#toolbar{
+  display:flex; align-items:center; justify-content:center; gap:.25rem; flex-wrap:wrap;
+  padding:.4rem .5rem calc(.4rem + env(safe-area-inset-bottom));
+  background:var(--surface); border-top:1px solid var(--border); z-index:5;
+}
+.page-box{display:flex; align-items:center; gap:.3rem; color:var(--muted); font-size:.92rem}
+#pageInput{
+  width:3.6rem; height:44px; text-align:center; border-radius:12px; border:1px solid var(--border);
+  background:var(--bg); color:var(--text); font:inherit; font-weight:700;
+}
+#zoomLabel{min-width:3.6rem; text-align:center; font-weight:650; font-size:.92rem}
+.sep{width:1px; height:28px; background:var(--border); margin:0 .3rem}
+/* ---------- reading (reflow) mode ---------- */
+#textView{
+  display:none; max-width:760px; margin:0 auto; padding:1.1rem 1.05rem 2.2rem;
+  line-height:1.65; text-align:justify; hyphens:auto; overflow-wrap:break-word;
+}
+#textView.open{display:block}
+#textView p{margin:0 0 1em}
+#textView mark{background:var(--hit); color:inherit; border-radius:3px; padding:0 .08em}
+#textView mark.current{background:var(--hit-current)}
+#textView .no-text{color:var(--muted); text-align:center; margin-top:18vh}
+#fontControls{display:none; align-items:center; gap:.25rem}
+#fontControls.open{display:inline-flex}
+#zoomControls{display:inline-flex; align-items:center; gap:.25rem}
+#zoomControls.hidden{display:none}
+#fontLabel{min-width:3.4rem; text-align:center; font-weight:650; font-size:.92rem}
+#modeBtn{font-weight:800}
+#status{
+  position:fixed; left:50%; bottom:calc(84px + env(safe-area-inset-bottom)); transform:translateX(-50%);
+  background:var(--surface); color:var(--text); border:1px solid var(--border); box-shadow:var(--shadow);
+  padding:.65rem 1rem; border-radius:14px; font-size:.92rem; display:none; z-index:20; max-width:90vw; text-align:center;
+}
+#status.show{display:block}
+@media (max-width:560px){
+  .logo span.title{display:none}
+  .icon-btn .lbl{display:none}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">
+    <img src="icon-192.png" alt="">
+    <span class="title">PDF Minimalista</span>
+    <span class="ver">v1</span>
+  </div>
+  <select id="langSelect" aria-label="Language">
+    <option value="es">ES</option><option value="en">EN</option><option value="it">IT</option>
+    <option value="de">DE</option><option value="pt">PT</option>
+  </select>
+  <button class="icon-btn" id="themeBtn" aria-label="Theme">🌙</button>
+  <button class="primary" id="openBtnTop" style="min-height:44px">📂 <span data-i18n="open">Abrir</span></button>
+</header>
+
+<main>
+  <section id="empty">
+    <div class="empty-card">
+      <img src="icon-512.png" alt="">
+      <h1 data-i18n="tagline">Lee tus PDF. Nada más.</h1>
+      <p data-i18n="privacy">Tus documentos se leen solo en este dispositivo. No se suben a ningún servidor. Los recientes se guardan aquí, en tu teléfono.</p>
+      <button class="primary" id="openBtn">📂 <span data-i18n="openPdf">Abrir un PDF</span></button>
+      <br>
+      <button id="installBtn">⬇ <span data-i18n="install">Instalar la app</span></button>
+    </div>
+    <div class="recents" id="recentsBox" hidden>
+      <h2 data-i18n="recents">Recientes</h2>
+      <div id="recentsList"></div>
+    </div>
+  </section>
+
+  <section id="viewer">
+    <div id="docBar">
+      <div id="docName"></div>
+      <button class="icon-btn" id="modeBtn" aria-label="Reading mode">Aa</button>
+      <button class="icon-btn" id="searchToggle" aria-label="Search">🔍</button>
+      <button class="icon-btn" id="closeBtn" aria-label="Close">✕</button>
+    </div>
+    <div id="searchBar">
+      <input id="searchInput" type="search" autocomplete="off">
+      <span id="searchInfo"></span>
+      <button class="icon-btn" id="searchPrev" aria-label="Previous match">▲</button>
+      <button class="icon-btn" id="searchNext" aria-label="Next match">▼</button>
+    </div>
+    <div id="scroller">
+      <div id="pageWrap">
+        <canvas id="pageCanvas"></canvas>
+        <div class="textLayer" id="textLayer"></div>
+      </div>
+      <article id="textView"></article>
+    </div>
+    <nav id="toolbar">
+      <button class="icon-btn" id="prevBtn" aria-label="Previous page">◀</button>
+      <span class="page-box">
+        <input id="pageInput" type="number" min="1" inputmode="numeric" aria-label="Page">
+        <span id="pageTotal">/ 1</span>
+      </span>
+      <button class="icon-btn" id="nextBtn" aria-label="Next page">▶</button>
+      <span class="sep"></span>
+      <span id="zoomControls">
+        <button class="icon-btn" id="zoomOut" aria-label="Zoom out">−</button>
+        <span id="zoomLabel">100%</span>
+        <button class="icon-btn" id="zoomIn" aria-label="Zoom in">+</button>
+        <button class="icon-btn" id="fitBtn" aria-label="Fit width">↔</button>
+      </span>
+      <span id="fontControls">
+        <button class="icon-btn" id="fontMinus" aria-label="Smaller text">A−</button>
+        <span id="fontLabel">19px</span>
+        <button class="icon-btn" id="fontPlus" aria-label="Larger text">A+</button>
+      </span>
+    </nav>
+  </section>
+</main>
+
+<input type="file" id="fileInput" accept="application/pdf,.pdf" hidden>
+<div id="status" role="status"></div>
+<script type="module">
+import * as pdfjsLib from './vendor/pdf.min.mjs';
+pdfjsLib.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.mjs';
+
+const PDFJS_CDN = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/';
+const $ = id => document.getElementById(id);
+const els = {
+  empty:$('empty'), viewer:$('viewer'), fileInput:$('fileInput'), status:$('status'),
+  docName:$('docName'), scroller:$('scroller'), pageWrap:$('pageWrap'),
+  canvas:$('pageCanvas'), textLayer:$('textLayer'), pageInput:$('pageInput'),
+  pageTotal:$('pageTotal'), zoomLabel:$('zoomLabel'), prevBtn:$('prevBtn'), nextBtn:$('nextBtn'),
+  searchBar:$('searchBar'), searchInput:$('searchInput'), searchInfo:$('searchInfo'),
+  recentsBox:$('recentsBox'), recentsList:$('recentsList'), langSelect:$('langSelect'),
+  themeBtn:$('themeBtn'), installBtn:$('installBtn'), textView:$('textView'),
+  modeBtn:$('modeBtn'), fontControls:$('fontControls'), zoomControls:$('zoomControls'),
+  fontLabel:$('fontLabel'),
+};
+
+/* ---------------- i18n ---------------- */
+const I18N = {
+  es:{open:'Abrir',openPdf:'Abrir un PDF',install:'Instalar la app',tagline:'Lee tus PDF. Nada más.',
+    privacy:'Tus documentos se leen solo en este dispositivo. No se suben a ningún servidor. Los recientes se guardan aquí, en tu teléfono.',
+    recents:'Recientes',page:'Página',pages:'páginas',search:'Buscar en el documento…',noMatches:'Sin resultados',
+    loading:'Abriendo documento…',errorOpen:'No pude abrir este PDF.',password:'Este PDF pide una contraseña:',
+    wrongPassword:'Contraseña incorrecta. Inténtalo otra vez:',deleteRecent:'Borrar de recientes',
+    continuePage:'Seguir en la página',theme:'Tema',fit:'Ajustar al ancho',readingMode:'Modo lectura: texto ajustado a la pantalla',pageMode:'Ver la página original',fontSize:'Tamaño de la letra',noTextPage:'Esta página no tiene texto para ajustar. Puede ser una imagen escaneada.'},
+  en:{open:'Open',openPdf:'Open a PDF',install:'Install the app',tagline:'Read your PDFs. Nothing else.',
+    privacy:'Your documents are read only on this device. They are never uploaded. Recent files are stored here, on your phone.',
+    recents:'Recent',page:'Page',pages:'pages',search:'Search in the document…',noMatches:'No matches',
+    loading:'Opening document…',errorOpen:'I could not open this PDF.',password:'This PDF asks for a password:',
+    wrongPassword:'Wrong password. Try again:',deleteRecent:'Remove from recent',
+    continuePage:'Continue on page',theme:'Theme',fit:'Fit width',readingMode:'Reading mode: text fitted to the screen',pageMode:'View the original page',fontSize:'Text size',noTextPage:'This page has no text to fit. It may be a scanned image.'},
+  it:{open:'Apri',openPdf:'Apri un PDF',install:"Installa l'app",tagline:'Leggi i tuoi PDF. Nient’altro.',
+    privacy:'I tuoi documenti si leggono solo su questo dispositivo. Non vengono caricati da nessuna parte. I recenti restano qui, sul tuo telefono.',
+    recents:'Recenti',page:'Pagina',pages:'pagine',search:'Cerca nel documento…',noMatches:'Nessun risultato',
+    loading:'Apro il documento…',errorOpen:'Non sono riuscito ad aprire questo PDF.',password:'Questo PDF chiede una password:',
+    wrongPassword:'Password sbagliata. Riprova:',deleteRecent:'Rimuovi dai recenti',
+    continuePage:'Continua a pagina',theme:'Tema',fit:'Adatta alla larghezza',readingMode:'Modalità lettura: testo adattato allo schermo',pageMode:'Vedi la pagina originale',fontSize:'Dimensione del testo',noTextPage:'Questa pagina non ha testo da adattare. Potrebbe essere un’immagine scansionata.'},
+  de:{open:'Öffnen',openPdf:'PDF öffnen',install:'App installieren',tagline:'Lies deine PDFs. Sonst nichts.',
+    privacy:'Deine Dokumente werden nur auf diesem Gerät gelesen. Sie werden nirgends hochgeladen. Zuletzt geöffnete Dateien bleiben hier, auf deinem Handy.',
+    recents:'Zuletzt geöffnet',page:'Seite',pages:'Seiten',search:'Im Dokument suchen…',noMatches:'Keine Treffer',
+    loading:'Dokument wird geöffnet…',errorOpen:'Ich konnte dieses PDF nicht öffnen.',password:'Dieses PDF fragt nach einem Passwort:',
+    wrongPassword:'Falsches Passwort. Noch einmal:',deleteRecent:'Aus Verlauf löschen',
+    continuePage:'Weiter auf Seite',theme:'Design',fit:'An Breite anpassen',readingMode:'Lesemodus: Text an den Bildschirm angepasst',pageMode:'Originalseite ansehen',fontSize:'Schriftgröße',noTextPage:'Diese Seite hat keinen Text zum Anpassen. Sie ist vielleicht ein Scan.'},
+  pt:{open:'Abrir',openPdf:'Abrir um PDF',install:'Instalar o app',tagline:'Leia seus PDFs. Nada mais.',
+    privacy:'Seus documentos são lidos só neste dispositivo. Eles não são enviados para nenhum servidor. Os recentes ficam aqui, no seu telefone.',
+    recents:'Recentes',page:'Página',pages:'páginas',search:'Buscar no documento…',noMatches:'Sem resultados',
+    loading:'Abrindo o documento…',errorOpen:'Não consegui abrir este PDF.',password:'Este PDF pede uma senha:',
+    wrongPassword:'Senha incorreta. Tente de novo:',deleteRecent:'Apagar dos recentes',
+    continuePage:'Continuar na página',theme:'Tema',fit:'Ajustar à largura',readingMode:'Modo leitura: texto ajustado à tela',pageMode:'Ver a página original',fontSize:'Tamanho da letra',noTextPage:'Esta página não tem texto para ajustar. Pode ser uma imagem escaneada.'},
+};
+let lang = localStorage.getItem('pdfm-lang')
+  || (navigator.language || 'es').slice(0,2).toLowerCase();
+if (!I18N[lang]) lang = 'es';
+const t = k => I18N[lang][k] || I18N.es[k] || k;
+function applyLang(){
+  document.documentElement.lang = lang;
+  els.langSelect.value = lang;
+  document.querySelectorAll('[data-i18n]').forEach(n => n.textContent = t(n.dataset.i18n));
+  els.searchInput.placeholder = t('search');
+  els.themeBtn.setAttribute('aria-label', t('theme'));
+  $('fitBtn').setAttribute('aria-label', t('fit'));
+  $('fontPlus').setAttribute('aria-label', t('fontSize') + ' +');
+  $('fontMinus').setAttribute('aria-label', t('fontSize') + ' −');
+  if (typeof applyViewMode === 'function' && els.modeBtn) applyViewMode();
+  renderRecents();
+}
+els.langSelect.addEventListener('change', () => {
+  lang = els.langSelect.value;
+  localStorage.setItem('pdfm-lang', lang);
+  applyLang();
+});
+
+/* ---------------- theme ---------------- */
+const mqDark = matchMedia('(prefers-color-scheme: dark)');
+let themePref = localStorage.getItem('pdfm-theme') || 'auto'; // auto | light | dark
+function applyTheme(){
+  const dark = themePref === 'dark' || (themePref === 'auto' && mqDark.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  els.themeBtn.textContent = themePref === 'auto' ? '◐' : (dark ? '☀️' : '🌙');
+  document.querySelector('meta[name="theme-color"]').content = dark ? '#0c140e' : '#145c32';
+}
+els.themeBtn.addEventListener('click', () => {
+  themePref = themePref === 'auto' ? 'dark' : themePref === 'dark' ? 'light' : 'auto';
+  localStorage.setItem('pdfm-theme', themePref);
+  applyTheme();
+});
+mqDark.addEventListener?.('change', applyTheme);
+applyTheme();
+
+/* ---------------- status toast ---------------- */
+let statusTimer;
+function showStatus(msg, ms = 2600){
+  els.status.textContent = msg;
+  els.status.classList.add('show');
+  clearTimeout(statusTimer);
+  statusTimer = setTimeout(() => els.status.classList.remove('show'), ms);
+}
+
+/* ---------------- IndexedDB recents ---------------- */
+const MAX_RECENTS = 5, MAX_STORE_BYTES = 80 * 1024 * 1024;
+function idb(){
+  return new Promise((res, rej) => {
+    const rq = indexedDB.open('pdf-minimalista', 1);
+    rq.onupgradeneeded = () => rq.result.createObjectStore('recents', {keyPath:'id'});
+    rq.onsuccess = () => res(rq.result);
+    rq.onerror = () => rej(rq.error);
+  });
+}
+async function idbTx(mode, fn){
+  const db = await idb();
+  return new Promise((res, rej) => {
+    const tx = db.transaction('recents', mode);
+    const out = fn(tx.objectStore('recents'));
+    tx.oncomplete = () => res(out?.result ?? out);
+    tx.onerror = () => rej(tx.error);
+  });
+}
+const recentsAll = () => idbTx('readonly', s => s.getAll()).then(r => (r || []).sort((a,b) => b.updated - a.updated));
+async function saveRecent(rec){
+  try{
+    await idbTx('readwrite', s => s.put(rec));
+    const all = await recentsAll();
+    for (const old of all.slice(MAX_RECENTS))
+      await idbTx('readwrite', s => s.delete(old.id));
+  }catch(e){ /* storage full or unavailable: reading still works */ }
+}
+async function renderRecents(){
+  let all = [];
+  try{ all = await recentsAll(); }catch(e){}
+  els.recentsBox.hidden = all.length === 0;
+  els.recentsList.innerHTML = '';
+  for (const r of all){
+    const row = document.createElement('div');
+    row.className = 'recent';
+    row.innerHTML = `<span class="doc-ico">📄</span>
+      <span class="meta"><span class="name"></span>
+      <span class="sub" style="display:block"></span></span>
+      <button class="del" aria-label="${t('deleteRecent')}">🗑</button>`;
+    row.querySelector('.name').textContent = r.name;
+    row.querySelector('.sub').textContent =
+      `${r.totalPages} ${t('pages')} · ${t('continuePage')} ${r.lastPage}`;
+    row.addEventListener('click', () =>
+      openDocument(r.blob, {id:r.id, name:r.name, size:r.size, lastModified:r.lastModified}));
+    row.querySelector('.del').addEventListener('click', async ev => {
+      ev.stopPropagation();
+      await idbTx('readwrite', s => s.delete(r.id));
+      renderRecents();
+    });
+    els.recentsList.appendChild(row);
+  }
+}
+
+/* ---------------- viewer state ---------------- */
+let pdfDoc = null, loadingTask = null;
+let pageNum = 1, totalPages = 0, zoom = 1; // zoom 1 = fit width
+let currentMeta = null, renderTask = null, textLayerObj = null, renderSeq = 0;
+let textCache = new Map(), paraCache = new Map(), searchTerm = '', searchMatches = [], matchIdx = -1;
+let viewMode = localStorage.getItem('pdfm-viewmode') === 'text' ? 'text' : 'page';
+let fontSize = Math.min(34, Math.max(14,
+  parseInt(localStorage.getItem('pdfm-fontsize') || '19', 10) || 19));
+
+const lastPageKey = id => 'pdfm-last:' + id;
+
+async function openDocument(blob, meta){
+  showStatus(t('loading'), 8000);
+  try{
+    if (loadingTask) { try{ await loadingTask.destroy(); }catch(e){} }
+    const buf = await blob.arrayBuffer();
+    loadingTask = pdfjsLib.getDocument({
+      data: new Uint8Array(buf),
+      cMapUrl: PDFJS_CDN + 'cmaps/', cMapPacked: true,
+      standardFontDataUrl: PDFJS_CDN + 'standard_fonts/',
+      wasmUrl: PDFJS_CDN + 'wasm/', iccUrl: PDFJS_CDN + 'iccs/',
+    });
+    loadingTask.onPassword = (updatePassword, reason) => {
+      const pwd = prompt(reason === 2 ? t('wrongPassword') : t('password'));
+      if (pwd === null) { loadingTask.destroy(); showStatus(t('errorOpen')); }
+      else updatePassword(pwd);
+    };
+    pdfDoc = await loadingTask.promise;
+    totalPages = pdfDoc.numPages;
+    currentMeta = meta;
+    textCache = new Map(); paraCache = new Map();
+    searchTerm = ''; searchMatches = []; matchIdx = -1;
+    applyViewMode();
+    els.searchInput.value = ''; els.searchInfo.textContent = '';
+    const saved = parseInt(localStorage.getItem(lastPageKey(meta.id)) || '1', 10);
+    pageNum = Math.min(Math.max(1, saved || 1), totalPages);
+    zoom = 1;
+    els.docName.textContent = meta.name;
+    els.pageTotal.textContent = '/ ' + totalPages;
+    els.empty.style.display = 'none';
+    els.viewer.classList.add('open');
+    els.status.classList.remove('show');
+    await renderPage();
+    if (blob.size <= MAX_STORE_BYTES){
+      saveRecent({id:meta.id, name:meta.name, size:meta.size, lastModified:meta.lastModified,
+        totalPages, lastPage:pageNum, blob, updated:Date.now()});
+    }
+  }catch(e){
+    console.error(e);
+    showStatus(t('errorOpen'), 4000);
+  }
+}
+
+function rememberPage(){
+  if (!currentMeta) return;
+  localStorage.setItem(lastPageKey(currentMeta.id), String(pageNum));
+  idbTx('readonly', s => s.get(currentMeta.id)).then(rec => {
+    if (rec){ rec.lastPage = pageNum; rec.updated = Date.now();
+      idbTx('readwrite', s => s.put(rec)).catch(()=>{}); }
+  }).catch(()=>{});
+}
+
+/* ---------------- reading (reflow) mode ---------------- */
+function applyViewMode(){
+  const text = viewMode === 'text';
+  els.textView.classList.toggle('open', text);
+  els.pageWrap.style.display = text ? 'none' : '';
+  els.fontControls.classList.toggle('open', text);
+  els.zoomControls.classList.toggle('hidden', text);
+  els.modeBtn.textContent = text ? '📄' : 'Aa';
+  els.modeBtn.setAttribute('aria-label', text ? t('pageMode') : t('readingMode'));
+  els.modeBtn.title = text ? t('pageMode') : t('readingMode');
+  els.textView.style.fontSize = fontSize + 'px';
+  els.fontLabel.textContent = fontSize + 'px';
+}
+function setFontSize(px){
+  fontSize = Math.min(34, Math.max(14, Math.round(px)));
+  localStorage.setItem('pdfm-fontsize', String(fontSize));
+  els.textView.style.fontSize = fontSize + 'px';
+  els.fontLabel.textContent = fontSize + 'px';
+}
+els.modeBtn.addEventListener('click', () => {
+  viewMode = viewMode === 'text' ? 'page' : 'text';
+  localStorage.setItem('pdfm-viewmode', viewMode);
+  applyViewMode();
+  els.scroller.scrollTop = 0;
+  renderPage();
+});
+$('fontPlus').addEventListener('click', () => setFontSize(fontSize + 1));
+$('fontMinus').addEventListener('click', () => setFontSize(fontSize - 1));
+
+const escapeHtml = s => s.replace(/[&<>"']/g,
+  c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const escapeRegExp = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+async function pageParagraphs(n){
+  if (paraCache.has(n)) return paraCache.get(n);
+  const page = await pdfDoc.getPage(n);
+  const tc = await page.getTextContent();
+  const paras = [];
+  let para = '', lastY = null, lastH = 12;
+  const flush = () => { if (para.trim()) paras.push(para.trim()); para = ''; };
+  for (const item of tc.items){
+    if (!('str' in item)) continue;
+    const y = item.transform[5];
+    const h = Math.abs(item.transform[3]) || item.height || 12;
+    if (lastY !== null){
+      const gap = lastY - y;
+      if (gap > Math.max(lastH, h) * 1.7) flush();        // paragraph break
+      else if (gap > Math.max(lastH, h) * 0.45 && para && !para.endsWith(' '))
+        para += para.endsWith('-') ? '' : ' ';              // line break
+      if (para.endsWith('-') && gap > 0) para = para.slice(0, -1);
+    }
+    para += item.str;
+    if (item.hasEOL && para && !para.endsWith(' ') && !para.endsWith('-')) para += ' ';
+    lastY = y; lastH = h;
+  }
+  flush();
+  paraCache.set(n, paras);
+  return paras;
+}
+
+async function renderTextPage(){
+  const paras = await pageParagraphs(pageNum);
+  if (!paras.length || paras.join('').trim().length < 2){
+    els.textView.innerHTML = `<p class="no-text">${escapeHtml(t('noTextPage'))}</p>`;
+    return;
+  }
+  const isMatchPage = searchMatches[matchIdx] === pageNum;
+  els.textView.innerHTML = paras.map(p => {
+    let html = escapeHtml(p);
+    if (searchTerm){
+      const re = new RegExp('(' + escapeRegExp(escapeHtml(searchTerm)) + ')', 'gi');
+      html = html.replace(re, `<mark${isMatchPage ? ' class="current"' : ''}>$1</mark>`);
+    }
+    return `<p>${html}</p>`;
+  }).join('');
+  els.textView.querySelector('mark.current')
+    ?.scrollIntoView({block:'center', behavior:'smooth'});
+}
+
+function updateToolbar(){
+  els.pageInput.value = pageNum;
+  els.zoomLabel.textContent = Math.round(zoom * 100) + '%';
+  els.fontLabel.textContent = fontSize + 'px';
+  els.prevBtn.disabled = pageNum <= 1;
+  els.nextBtn.disabled = pageNum >= totalPages;
+  rememberPage();
+}
+
+async function renderPage(){
+  if (!pdfDoc) return;
+  if (viewMode === 'text'){
+    await renderTextPage();
+    updateToolbar();
+    return;
+  }
+  const seq = ++renderSeq;
+  try{ renderTask?.cancel(); }catch(e){}
+  try{ textLayerObj?.cancel(); }catch(e){}
+  const page = await pdfDoc.getPage(pageNum);
+  if (seq !== renderSeq) return;
+  const base = page.getViewport({scale:1});
+  const availW = Math.max(280, els.scroller.clientWidth - 24);
+  const fitScale = availW / base.width;
+  const scale = fitScale * zoom;
+  const viewport = page.getViewport({scale});
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const canvas = els.canvas;
+  canvas.width = Math.floor(viewport.width * dpr);
+  canvas.height = Math.floor(viewport.height * dpr);
+  canvas.style.width = Math.floor(viewport.width) + 'px';
+  canvas.style.height = Math.floor(viewport.height) + 'px';
+  els.pageWrap.style.width = Math.floor(viewport.width) + 'px';
+  els.pageWrap.style.height = Math.floor(viewport.height) + 'px';
+  const ctx = canvas.getContext('2d');
+  renderTask = page.render({canvasContext:ctx, viewport,
+    transform: dpr !== 1 ? [dpr,0,0,dpr,0,0] : null});
+  // text layer (selection + search highlight)
+  els.textLayer.innerHTML = '';
+  els.textLayer.style.setProperty('--total-scale-factor', String(scale));
+  try{
+    const textContent = await page.getTextContent();
+    if (seq !== renderSeq) return;
+    textLayerObj = new pdfjsLib.TextLayer({
+      textContentSource: textContent, container: els.textLayer, viewport});
+    await textLayerObj.render();
+    applySearchHighlight();
+  }catch(e){ /* scanned PDFs may have no text */ }
+  try{ await renderTask.promise; }catch(e){ if (e?.name !== 'RenderingCancelledException') console.error(e); }
+  updateToolbar();
+}
+
+function goToPage(n){
+  if (!pdfDoc) return;
+  const target = Math.min(Math.max(1, Math.round(n) || 1), totalPages);
+  if (target === pageNum){ els.pageInput.value = pageNum; return; }
+  pageNum = target;
+  els.scroller.scrollTop = 0;
+  renderPage();
+}
+function setZoom(z){
+  zoom = Math.min(4, Math.max(0.4, z));
+  renderPage();
+}
+
+els.prevBtn.addEventListener('click', () => goToPage(pageNum - 1));
+els.nextBtn.addEventListener('click', () => goToPage(pageNum + 1));
+els.pageInput.addEventListener('change', () => goToPage(parseInt(els.pageInput.value, 10)));
+$('zoomIn').addEventListener('click', () => setZoom(zoom * 1.25));
+$('zoomOut').addEventListener('click', () => setZoom(zoom / 1.25));
+$('fitBtn').addEventListener('click', () => setZoom(1));
+$('closeBtn').addEventListener('click', async () => {
+  els.viewer.classList.remove('open');
+  els.empty.style.display = '';
+  if (loadingTask){ try{ await loadingTask.destroy(); }catch(e){} }
+  pdfDoc = null; loadingTask = null; currentMeta = null;
+  renderRecents();
+});
+
+/* open file */
+function pickFile(){ els.fileInput.click(); }
+$('openBtn').addEventListener('click', pickFile);
+$('openBtnTop').addEventListener('click', pickFile);
+els.fileInput.addEventListener('change', () => {
+  const f = els.fileInput.files?.[0];
+  els.fileInput.value = '';
+  if (!f) return;
+  openDocument(f, {id:`${f.name}|${f.size}|${f.lastModified}`,
+    name:f.name, size:f.size, lastModified:f.lastModified});
+});
+/* PWA file handler (where the OS supports it) */
+if ('launchQueue' in window){
+  launchQueue.setConsumer(async params => {
+    const handle = params.files?.[0];
+    if (!handle) return;
+    const f = await handle.getFile();
+    openDocument(f, {id:`${f.name}|${f.size}|${f.lastModified}`,
+      name:f.name, size:f.size, lastModified:f.lastModified});
+  });
+}
+
+/* ---------------- search ---------------- */
+$('searchToggle').addEventListener('click', () => {
+  els.searchBar.classList.toggle('open');
+  if (els.searchBar.classList.contains('open')) els.searchInput.focus();
+});
+async function pageText(n){
+  if (textCache.has(n)) return textCache.get(n);
+  const page = await pdfDoc.getPage(n);
+  const tc = await page.getTextContent();
+  const text = tc.items.map(i => i.str).join(' ');
+  textCache.set(n, text);
+  return text;
+}
+async function runSearch(){
+  const term = els.searchInput.value.trim().toLowerCase();
+  searchTerm = term; searchMatches = []; matchIdx = -1;
+  if (!term || !pdfDoc){ els.searchInfo.textContent = ''; applySearchHighlight(); return; }
+  els.searchInfo.textContent = '…';
+  for (let n = 1; n <= totalPages; n++){
+    const text = (await pageText(n)).toLowerCase();
+    let i = text.indexOf(term);
+    while (i !== -1){ searchMatches.push(n); i = text.indexOf(term, i + term.length); }
+  }
+  if (!searchMatches.length){
+    els.searchInfo.textContent = t('noMatches');
+    applySearchHighlight();
+    return;
+  }
+  matchIdx = 0;
+  showMatch();
+}
+function showMatch(){
+  if (matchIdx < 0 || !searchMatches.length) return;
+  els.searchInfo.textContent = `${matchIdx + 1} / ${searchMatches.length}`;
+  const target = searchMatches[matchIdx];
+  if (target !== pageNum) goToPage(target); else applySearchHighlight();
+}
+function applySearchHighlight(){
+  if (viewMode === 'text'){ renderTextPage(); return; }
+  const spans = els.textLayer.querySelectorAll('span');
+  spans.forEach(s => s.classList.remove('hit','hit-current'));
+  if (!searchTerm) return;
+  let seenOnPage = 0;
+  const currentOrdinalOnPage = searchMatches.slice(0, matchIdx + 1)
+    .filter(p => p === pageNum).length - 1;
+  spans.forEach(s => {
+    if (s.textContent.toLowerCase().includes(searchTerm)){
+      s.classList.add(seenOnPage === currentOrdinalOnPage ? 'hit-current' : 'hit');
+      if (seenOnPage === currentOrdinalOnPage)
+        s.scrollIntoView({block:'center', behavior:'smooth'});
+      seenOnPage++;
+    }
+  });
+}
+let searchDebounce;
+els.searchInput.addEventListener('input', () => {
+  clearTimeout(searchDebounce);
+  searchDebounce = setTimeout(runSearch, 450);
+});
+els.searchInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter'){ e.preventDefault();
+    if (searchMatches.length){ matchIdx = (matchIdx + 1) % searchMatches.length; showMatch(); }
+    else runSearch();
+  }
+});
+$('searchNext').addEventListener('click', () => {
+  if (searchMatches.length){ matchIdx = (matchIdx + 1) % searchMatches.length; showMatch(); }
+});
+$('searchPrev').addEventListener('click', () => {
+  if (searchMatches.length){
+    matchIdx = (matchIdx - 1 + searchMatches.length) % searchMatches.length; showMatch(); }
+});
+
+/* ---------------- gestures & keys ---------------- */
+let touchStart = null;
+els.scroller.addEventListener('touchstart', e => {
+  if (e.touches.length === 1)
+    touchStart = {x:e.touches[0].clientX, y:e.touches[0].clientY};
+}, {passive:true});
+els.scroller.addEventListener('touchend', e => {
+  if (!touchStart || (viewMode === 'page' && zoom > 1.01)) return;
+  const dx = e.changedTouches[0].clientX - touchStart.x;
+  const dy = e.changedTouches[0].clientY - touchStart.y;
+  touchStart = null;
+  if (Math.abs(dx) > 70 && Math.abs(dy) < 60) goToPage(pageNum + (dx < 0 ? 1 : -1));
+}, {passive:true});
+/* pinch zoom */
+const pointers = new Map();
+let pinchStart = null, pinchTimer;
+els.scroller.addEventListener('pointerdown', e => pointers.set(e.pointerId, e));
+els.scroller.addEventListener('pointerup', e => { pointers.delete(e.pointerId); pinchStart = null; });
+els.scroller.addEventListener('pointercancel', e => { pointers.delete(e.pointerId); pinchStart = null; });
+els.scroller.addEventListener('pointermove', e => {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.set(e.pointerId, e);
+  if (pointers.size !== 2) return;
+  const [a,b] = [...pointers.values()];
+  const dist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+  if (!pinchStart) pinchStart = {dist, zoom, fontSize};
+  clearTimeout(pinchTimer);
+  if (viewMode === 'text'){
+    const px = pinchStart.fontSize * dist / pinchStart.dist;
+    els.fontLabel.textContent = Math.round(Math.min(34, Math.max(14, px))) + 'px';
+    pinchTimer = setTimeout(() => setFontSize(px), 140);
+    return;
+  }
+  const z = Math.min(4, Math.max(0.4, pinchStart.zoom * dist / pinchStart.dist));
+  els.zoomLabel.textContent = Math.round(z * 100) + '%';
+  pinchTimer = setTimeout(() => setZoom(z), 140);
+});
+els.scroller.addEventListener('dblclick', () => setZoom(zoom > 1.01 ? 1 : 2));
+let resizeTimer;
+addEventListener('resize', () => {
+  if (!pdfDoc) return;
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(renderPage, 200);
+});
+addEventListener('keydown', e => {
+  const tag = e.target.tagName;
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f'){
+    e.preventDefault(); els.searchBar.classList.add('open'); els.searchInput.focus(); return;
+  }
+  if (!pdfDoc) return;
+  if (e.key === 'ArrowRight' || e.key === 'PageDown') goToPage(pageNum + 1);
+  else if (e.key === 'ArrowLeft' || e.key === 'PageUp') goToPage(pageNum - 1);
+  else if (e.key === '+') viewMode === 'text' ? setFontSize(fontSize + 1) : setZoom(zoom * 1.25);
+  else if (e.key === '-') viewMode === 'text' ? setFontSize(fontSize - 1) : setZoom(zoom / 1.25);
+  else if (e.key === '0' && viewMode === 'page') setZoom(1);
+});
+
+/* ---------------- install prompt ---------------- */
+let installPrompt = null;
+addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  installPrompt = e;
+  els.installBtn.style.display = 'inline-block';
+});
+els.installBtn.addEventListener('click', async () => {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  await installPrompt.userChoice;
+  installPrompt = null;
+  els.installBtn.style.display = 'none';
+});
+
+/* ---------------- service worker ---------------- */
+if ('serviceWorker' in navigator){
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(()=>{}));
+}
+
+applyLang();
+</script>
+</body>
+</html>
